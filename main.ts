@@ -653,7 +653,7 @@ interface SeqItem {
   dist: number; // match distance, 0 for a literal
 }
 
-const MAX_CHAIN = 256;
+const MAX_CHAIN = 1024;
 
 // A match is worth taking only when its bit cost beats the literals it
 // covers. With no cost model (first pass) every match of length 3 or more is
