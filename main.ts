@@ -880,6 +880,37 @@ function encodeItems(items: SeqItem[]): Uint8Array {
   return w.finish();
 }
 
+// Adler-32 (zlib's checksum) of `bytes`.
+function adler32(bytes: Uint8Array): number {
+  let a = 1;
+  let b = 0;
+  for (let i = 0; i < bytes.length; ) {
+    const end = Math.min(bytes.length, i + 5552);
+    for (; i < end; i++) {
+      a += bytes[i];
+      b += a;
+    }
+    a %= 65521;
+    b %= 65521;
+  }
+  return ((b << 16) | a) >>> 0;
+}
+
+// Wrap a raw DEFLATE stream in a zlib stream (2-byte header + Adler-32), the
+// form a PNG IDAT chunk holds.
+function zlibWrap(raw: Uint8Array, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(raw.length + 6);
+  out[0] = 0x78;
+  out[1] = 0x9c;
+  out.set(raw, 2);
+  const ad = adler32(data);
+  out[out.length - 4] = (ad >>> 24) & 0xff;
+  out[out.length - 3] = (ad >>> 16) & 0xff;
+  out[out.length - 2] = (ad >>> 8) & 0xff;
+  out[out.length - 1] = ad & 0xff;
+  return out;
+}
+
 // Compress `data` with the optimal-parse deflate above (one zlib stream):
 // a first parse under fixed costs, then two more parses whose match decisions
 // each use the previous parse's own dynamic code lengths, keeping the smallest
@@ -903,7 +934,7 @@ function deflateOptimal(data: Uint8Array): Uint8Array {
     const again = encodeItems(items);
     if (again.length < best.length) best = again;
   }
-  return best;
+  return zlibWrap(best, data);
 }
 
 // ---------------------------------------------------------------- Squeeze one image
